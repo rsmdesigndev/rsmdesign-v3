@@ -1,51 +1,7 @@
-<script lang="ts" context="module">
-	// module-level so a new hold ends the one before it
-	let stopActiveHold: (() => void) | undefined;
-
-	// pinnedTop holds element there until the reader's input; without it, only layout shifts are undone
-	export function holdInPlace(element: Element, pinnedTop?: number) {
-		stopActiveHold?.();
-
-		let documentTop = element.getBoundingClientRect().top + window.scrollY;
-		const end = performance.now() + 450; // add buffer for the 0.3s transitions + margin of error
-		const input = new AbortController();
-		let frame: number;
-
-		function step(now: number) {
-			if (now > end || !element.isConnected) {
-				stop();
-				return;
-			}
-
-			const top = element.getBoundingClientRect().top;
-			const drift = pinnedTop === undefined ? top + window.scrollY - documentTop : top - pinnedTop;
-			if (Math.abs(drift) >= 0.5) {
-				window.scrollBy(0, drift);
-				documentTop += drift;
-			}
-			frame = requestAnimationFrame(step);
-		}
-
-		function stop() {
-			cancelAnimationFrame(frame);
-			input.abort();
-			if (stopActiveHold === stop) stopActiveHold = undefined;
-		}
-
-		if (pinnedTop !== undefined) {
-			for (const type of ["wheel", "pointerdown", "keydown"]) {
-				window.addEventListener(type, stop, { passive: true, signal: input.signal });
-			}
-		}
-
-		stopActiveHold = stop;
-		frame = requestAnimationFrame(step);
-	}
-</script>
-
 <script lang="ts">
 	import { createEventDispatcher, onMount, tick } from "svelte";
 	import { MOBILE_QUERY } from "../scripts/triggerLine";
+	import { holdInPlace } from "../scripts/holdInPlace";
 
 	export let summaryText: string = "Open";
 	export let summaryTextOpen: string = summaryText;

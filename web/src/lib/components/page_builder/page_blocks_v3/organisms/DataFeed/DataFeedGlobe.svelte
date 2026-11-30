@@ -91,6 +91,7 @@
 	import { createGlobeClouds, type GlobeClouds } from "../../scripts/globeClouds";
 	import { createGlobeGlow, type GlobeGlow } from "../../scripts/globeGlow";
 	import { createGlobeMarkers, isPointOnGlobe, type GlobeMarkers, type MarkerColors, type MarkerLocation, type MarkerSizeStops } from "../../scripts/globeMarkers";
+	import { holdInPlace } from "../../scripts/holdInPlace";
 	import Cta from "../../atoms/Cta.svelte";
 	import DataFeedFilterMenuItem from "./DataFeedFilterMenuItem.svelte";
 	import DataFeedFilterMenuSearch from "./DataFeedFilterMenuSearch.svelte";
@@ -472,13 +473,22 @@
 	let globeActive = false; /* from the press that enters mode 2 to the one that leaves it */
 	let nativeZoom = false; /* once the map has lined up with the view in mode 2 */
 	let exploreShown = false;
-	let exploreButton: HTMLButtonElement;
+	let exploreWrapper: HTMLDivElement; /* Cta doesn't expose its button */
 	let closeButton: HTMLButtonElement;
 	let exploreShare = 0; /* how far the camera has moved from mode 1's place toward mode 2's, 0 to 1 */
 	let sidebarInset = 0; /* mode 2's right padding */
 	let modeSwitch: ModeSwitch | null = null;
 	let modeSwitchFrame = 0;
 	let pageStyle: { overflow: string; gutter: string } | null = null; /* the root's inline styles before the lock */
+
+	const exploreCta = {
+		cta_type: "button",
+		cta_style: "bold",
+		cta_text_bold: "Explore",
+		cta_icon: "arrow_right"
+	};
+
+	$: exploreTheme = selectedTheme.background === "var(--COLOR-BLACK)" ? "dark" : "light";
 
 	/* linear interpolation between explore stops, held past either end */
 	function getExploreCloudOpacity(zoom: number): number {
@@ -499,7 +509,7 @@
 	async function enterExplore(): Promise<void> {
 		if (globeActive) return;
 
-		const focusOnExplore = document.activeElement === exploreButton;
+		const focusOnExplore = exploreWrapper.contains(document.activeElement);
 
 		globeActive = true;
 		sidebarShown = true;
@@ -536,7 +546,7 @@
 		/* the sidebar fades out of reach, and the Explore button comes back */
 		if (focusInSidebar) {
 			await tick();
-			exploreButton.focus({ preventScroll: true });
+			exploreWrapper.querySelector("button")?.focus({ preventScroll: true });
 		}
 	}
 
@@ -778,19 +788,20 @@
 	function activateProject(index: number): void {
 		activeMarkerIndex = index;
 		openedProjects[index] = true;
+		centerSidebarItem(index);
 	}
 
 	/* in mode 1, a marker enters mode 2 with its project open */
 	function onMarkerClick(index: number): void {
 		enterExplore();
 		activateProject(index);
-		revealSidebarItem(index);
 	}
 
 	/* revealing a marker's item in the results */
 	let sidebarBody: HTMLDivElement;
 	let sidebarItems: HTMLDivElement[] = [];
 	let stopReveal: (() => void) | undefined;
+	let revealedScrollTop = NaN;
 
 	/* nearest scrollTop that shows the whole enlarged item, or its top if it's taller than the list */
 	function scrollTopToShow(item: HTMLElement): number {
@@ -839,6 +850,7 @@
 			if (Math.abs(distance) >= 1) {
 				/* scroll offsets round to whole pixels, so the last steps go the whole way */
 				sidebarBody.scrollTop += Math.abs(distance * share) < 1 ? distance : distance * share;
+				revealedScrollTop = sidebarBody.scrollTop;
 			} else if (elapsed > 450) {
 				stop();
 				return;
@@ -862,6 +874,46 @@
 		frame = requestAnimationFrame(step);
 	}
 
+	/* a copy with its transitions off is already at its opened height */
+	function openedHeight(item: HTMLElement): number {
+		const copy = item.cloneNode(true) as HTMLElement;
+
+		for (const element of [copy, ...copy.querySelectorAll<HTMLElement>("*")]) element.style.transition = "none";
+		Object.assign(copy.style, { position: "absolute", visibility: "hidden", width: `${item.offsetWidth}px` });
+		sidebarBody.append(copy);
+		const { height } = copy.getBoundingClientRect();
+		copy.remove();
+
+		return height;
+	}
+
+	/* moves in step with the item's opening, so nothing in the list doubles back */
+	function centerSidebarItem(index: number): void {
+		const item = sidebarItems[index];
+
+		stopReveal?.();
+		if (!item) return;
+
+		const instant = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+		let opening: Animation | undefined;
+		let from = 0;
+		let to = 0;
+
+		stopReveal = holdInPlace(item, (top) => {
+			if (!opening) {
+				const height = openedHeight(item);
+				const room = parseFloat(getComputedStyle(sidebarBody).paddingTop);
+
+				from = top;
+				to = height + room * 2 > sidebarBody.clientHeight ? room : (sidebarBody.clientHeight - height) / 2;
+				/* a stand-in if it's already open */
+				opening = item.querySelector(".globe-sidebar-item-details")?.getAnimations().find((animation) => (animation as CSSTransition).transitionProperty === "grid-template-rows") ?? item.animate(null, { duration: 400, easing: "ease" });
+			}
+
+			return from + (to - from) * (instant ? 1 : opening.effect?.getComputedTiming().progress ?? 1);
+		}, { scroller: sidebarBody, onScroll: () => (revealedScrollTop = sidebarBody.scrollTop) });
+	}
+
 	/* sidebar: the menu buttons swap the results for one panel */
 	type SidebarView = "results" | "filter" | "search";
 
@@ -870,7 +922,7 @@
 	let sidebar: HTMLElement;
 	let sidebarMenu: HTMLDivElement;
 
-	/* the pressed button often leaves with the old view, so focus falls back to the first menu button */
+	/* the pressed button often leaves with the old view, so focus falls back to the first menu button; not Close, where Enter would end mode 2 */
 	async function keepMenuFocus(): Promise<void> {
 		const pressed = document.activeElement;
 
@@ -879,7 +931,7 @@
 		const active = document.activeElement;
 
 		if (active === null || active === document.body || (active === pressed && sidebar?.contains(pressed))) {
-			sidebarMenu?.querySelector("button")?.focus();
+			[...(sidebarMenu?.querySelectorAll("button") ?? [])].find((button) => button !== closeButton)?.focus();
 		}
 	}
 
@@ -912,9 +964,12 @@
 	/* the globe turns to a hovered item only once the pointer settles on it, so passing over the list leaves the globe where it is */
 	const SIDEBAR_ROTATE_DELAY = 500;
 	const SIDEBAR_ROTATE_TOLERANCE = 6; /* px a settled pointer may still drift */
+	const SIDEBAR_EXPAND_DELAY = 2000;
 
 	let hoverRotateTimer: number;
+	let hoverExpandTimer: number;
 	let pendingRotateIndex: number | null = null;
+	let pendingExpandIndex: number | null = null;
 	let pendingRotatePoint = { x: 0, y: 0 };
 	let rotatedToIndex: number | null = null; /* the item the globe last turned to, so settling on it again doesn't restart the turn */
 	let sidebarPointer = { x: 0, y: 0 }; /* where the pointer last was over an item, for when the list scrolls under it */
@@ -926,8 +981,14 @@
 	}
 
 	function onSidebarMove(index: number, e: MouseEvent): void {
+		const moved = e.clientX !== sidebarPointer.x || e.clientY !== sidebarPointer.y;
 		sidebarPointer = { x: e.clientX, y: e.clientY };
+
+		/* a reveal's scrolling shouldn't turn the globe */
+		if (!moved && sidebarBody.scrollTop === revealedScrollTop) return;
+
 		waitToRotate(index);
+		if (moved) waitToExpand(index);
 	}
 
 	/* the list scrolling under the pointer moves it over the item as moving the pointer would, so it starts the wait over */
@@ -957,14 +1018,32 @@
 		pendingRotateIndex = null;
 	}
 
+	function waitToExpand(index: number): void {
+		if (index === pendingExpandIndex || index === activeMarkerIndex) return;
+
+		clearTimeout(hoverExpandTimer);
+		pendingExpandIndex = index;
+		hoverExpandTimer = window.setTimeout(() => {
+			pendingExpandIndex = null;
+			if (globeActive && sidebarItems[index] && activeMarkerIndex !== index) onSidebarClick(index);
+		}, SIDEBAR_EXPAND_DELAY);
+	}
+
+	function cancelSidebarExpand(): void {
+		clearTimeout(hoverExpandTimer);
+		pendingExpandIndex = null;
+	}
+
 	function onSidebarLeave(): void {
 		hoveredMarkerIndex = null;
 		rotatedToIndex = null;
 		cancelSidebarRotate();
+		cancelSidebarExpand();
 	}
 
 	function onSidebarClick(index: number): void {
 		cancelSidebarRotate();
+		cancelSidebarExpand();
 
 		if (activeMarkerIndex === index) {
 			activeMarkerIndex = null;
@@ -1118,6 +1197,7 @@
 			document.removeEventListener("visibilitychange", updateActivity);
 			glowRoomObserver.disconnect();
 			clearTimeout(hoverRotateTimer);
+			clearTimeout(hoverExpandTimer);
 			stopReveal?.();
 			clouds.destroy();
 			markers?.destroy();
@@ -1140,19 +1220,20 @@
 		<!-- the glow above the top of the map, past the canvas and the wrapper's clip -->
 		<div class="globe-glow-overflow" bind:this={glowOverflow}></div>
 		<!-- outside the map's clip, so it can stay below the header while the map runs up past the view -->
-		<button
-			type="button"
-			class="globe-explore"
-			class:shown={exploreShown}
-			bind:this={exploreButton}
-			on:click={enterExplore}
-		>Explore</button>
+		<div class="globe-explore" class:shown={exploreShown} data-theme={exploreTheme} bind:this={exploreWrapper}>
+			<Cta button data={exploreCta} on:click={enterExplore} />
+		</div>
 		<div class="globe-wrapper" bind:this={globeWrapper}>
 			<div class="globe-container" bind:this={globeContainer}></div>
 
 			<div class="globe-marker-tooltip" role="tooltip" bind:this={tooltip}></div>
 			<aside class="globe-sidebar" class:shown={sidebarShown} data-theme={selectedTheme.sidebarTheme} bind:this={sidebar}>
 				<div class="globe-sidebar-menu" bind:this={sidebarMenu}>
+					<button
+						type="button"
+						bind:this={closeButton}
+						on:click={leaveExplore}
+					>Close</button>
 					{#if sidebarView !== "results"}
 						<button
 							type="button"
@@ -1171,11 +1252,6 @@
 							on:click={() => showSidebarView("search")}
 						>Search</button>
 					{/if}
-					<button
-						type="button"
-						bind:this={closeButton}
-						on:click={leaveExplore}
-					>Close</button>
 				</div>
 				<div class="globe-sidebar-body" bind:this={sidebarBody} on:scroll={onSidebarScroll}>
 					{#if sidebarView !== "results"}
@@ -1316,20 +1392,12 @@
 												{#if project.image?.filename_disk}
 													<img src={assetUrl(project.image.filename_disk)} alt={project.image.title ?? ""} />
 												{/if}
-												<div class="globe-sidebar-item-action">
-													<Cta button disabled sizeOverride="sm"
-														 data={ {...itemActionCta,
-																 cta_text_light: "Details",
-																 cta_icon: "plus"
-															  } }
-													/>
-												</div>
 												{#if link}
 													<div class="globe-sidebar-item-action">
 														<Cta sizeOverride="sm"
 															 data={ {...itemActionCta,
 																	 cta_text_light: "View case study",
-																	 cta_icon: "arrow_up_left",
+																	 cta_icon: "arrow_right",
 																	 cta_link: link
 																  } }
 														/>
@@ -1361,7 +1429,7 @@
 		grid-template-columns: subgrid;
 		align-content: start;
 		height: 100vh; /* the map's own, so the map fills the view at animate.ts's 50% and scrolls through without pinning */
-		--sidebar-radius: calc(var(--GRID-CELL) / 8); /* the sidebar's corners, and the Explore button's */
+		--sidebar-radius: calc(var(--GRID-CELL) / 8);
 
 		// a squircle cuts about 0.57 times as deep into its corner as a round corner of the same radius
 		@supports (corner-shape: squircle) {
@@ -1382,50 +1450,41 @@
 			bottom: auto;
 		}
 	}
-	// where Show projects was, in the sidebar's menu row up to the page's container-end; in the light sidebar's colors
 	.globe-explore {
-		grid-column: eighth-start 7 / container-end;
+		grid-column: container;
 		grid-row: 1;
+		justify-self: start;
 		align-self: start;
 		position: sticky; /* below the header while the map runs up past the view */
 		top: calc(var(--GRID-CELL) * 1.75);
 		z-index: 4; /* over the map's 3 */
 		margin-top: calc(var(--GRID-CELL) * 1.75); /* the sidebar's own */
-		margin-left: calc((var(--GRID-CELL) * 9.5 - var(--GRID-CELL)) / 3 + var(--GRID-CELL) / 2); /* past a menu button, a third of the sidebar's 9.5 cells less the gaps, and a gap */
-		padding: calc(var(--GRID-CELL) / 4) 0;
-		border: none;
-		border-radius: var(--sidebar-radius);
-		corner-shape: squircle;
-		background: white;
-		color: var(--COLOR-BLACK);
-		font-family: inherit;
-		font-size: var(--FONT-SIZE-SM);
-		cursor: pointer;
+		--color-primary: var(--COLOR-BLACK);
+		--color-background: white;
 		// visibility waits out the fade, then takes it out of reach
 		opacity: 0;
 		visibility: hidden;
-		pointer-events: none; /* while it fades out over the sidebar's menu */
-		transition: background-color 0.3s ease, opacity 0.4s ease, visibility 0s linear 0.4s;
+		pointer-events: none;
+		transition: opacity 0.4s ease, visibility 0s linear 0.4s;
 
-		// the sidebar's columns there, and a third of their width
-		@media (max-width: 62.5em) {
-			grid-column: half-start 2 / container-end;
-			margin-left: calc((100% - var(--GRID-CELL)) / 3 + var(--GRID-CELL) / 2);
-		}
-
-		@media (max-width: 31.25em) {
-			grid-column: container;
+		&[data-theme="dark"] {
+			--color-primary: white;
+			--color-background: var(--COLOR-BLACK);
 		}
 
 		&.shown {
 			opacity: 1;
 			visibility: visible;
 			pointer-events: auto;
-			transition: background-color 0.3s ease, opacity 0.4s ease, visibility 0s;
+			transition: opacity 0.4s ease, visibility 0s;
 		}
 
-		&:hover {
-			background: #f2f2f3;
+		:global {
+			// Cta sets its font only on links
+			.cta {
+				font-family: var(--FONT-FAMILY-PROXIMA-NOVA);
+				cursor: pointer;
+			}
 		}
 	}
 	.globe-wrapper {
@@ -1497,6 +1556,10 @@
 			grid-template-rows: auto minmax(0, 1fr); /* the menu, then the results, which scroll rather than size the row */
 			row-gap: calc(var(--GRID-CELL) / 2);
 			z-index: 4;
+
+			@media (min-width: 156.25em) {
+				grid-column: container-end / viewport-end;
+			}
 
 			// the page grid has halves and thirds here, not eighths, and margins too narrow to run into
 			@media (max-width: 62.5em) {
@@ -1655,7 +1718,8 @@
 				}
 
 				& + .filter-group {
-					margin-top: calc(var(--SPACE-SM) + 0.5rem);
+					margin-top: calc((var(--SPACE-SM) + 0.5rem) / 2);
+					padding-top: calc((var(--SPACE-SM) + 0.5rem) / 2);
 					border-top: 1px solid var(--color-secondary);
 				}
 			}
@@ -1691,15 +1755,17 @@
 				&.active {
 					background: var(--sidebar-surface);
 					box-shadow: 0 0 0 calc(var(--GRID-CELL) / 10) var(--sidebar-surface);
+					--sidebar-thumb-bleed: calc(var(--GRID-CELL) / 4 + var(--GRID-CELL) / 10);
 				}
 
 				// as tall as the location and a one-line title, at the body's line-height
-				--sidebar-thumb-size: calc((var(--FONT-SIZE-SM) + var(--FONT-SIZE-MD)) * 1.333);
+				--sidebar-thumb-size: calc((var(--FONT-SIZE-XS) + var(--FONT-SIZE-MD)) * 1.333);
+				--sidebar-thumb-bleed: calc(var(--GRID-CELL) / 4);
 
 				> button {
 					display: grid;
 					grid-template-columns: var(--sidebar-thumb-size) 1fr;
-					column-gap: calc(var(--GRID-CELL) / 2);
+					column-gap: calc(var(--GRID-CELL) * 3 / 4);
 					width: 100%;
 					margin: 0;
 					padding: calc(var(--GRID-CELL) / 2);
@@ -1716,22 +1782,35 @@
 					// at the top beside a title that wraps; its column closes as the item opens, so the image crops rather than squashes
 					> .sidebar-item-thumb {
 						grid-row: 1 / span 2;
+						position: relative;
 						height: var(--sidebar-thumb-size);
-						overflow: hidden;
-						background: var(--sidebar-surface-alt); /* until the image loads, and for a project without one */
 						transition: opacity 0.4s ease;
+
+						// out of flow, so resizing it moves nothing
+						&::before,
+						> img {
+							position: absolute;
+							top: calc(var(--sidebar-thumb-bleed) * -1);
+							left: calc(var(--sidebar-thumb-bleed) * -1);
+							width: calc(100% + var(--sidebar-thumb-bleed) * 2);
+							height: calc(100% + var(--sidebar-thumb-bleed) * 2);
+							transition: top 0.3s ease, left 0.3s ease, width 0.3s ease, height 0.3s ease;
+						}
+
+						&::before {
+							content: "";
+							background: var(--sidebar-surface-alt);
+						}
 
 						> img {
 							display: block;
-							width: 100%;
-							height: 100%;
 							object-fit: cover;
 						}
 					}
 
 					> .sidebar-item-location {
 						grid-column: 2;
-						font-size: var(--FONT-SIZE-SM);
+						font-size: var(--FONT-SIZE-XS);
 					}
 					> .sidebar-item-title {
 						grid-column: 2;
@@ -1746,6 +1825,7 @@
 
 					> .sidebar-item-thumb {
 						opacity: 0;
+						--sidebar-thumb-bleed: 0px; /* so it doesn't cover the text sliding left */
 					}
 				}
 
@@ -1778,26 +1858,6 @@
 
 				.globe-sidebar-item-action {
 					padding: calc(var(--GRID-CELL) / 4);
-
-					& + .globe-sidebar-item-action {
-						border-top: 1px solid var(--sidebar-rule);
-					}
-
-					:global {
-						// text-sized, where the Cta's own plus is drawn at twice the MD size
-						.cta span.icon[data-icon="plus"]::after,
-						.cta span.icon[data-icon="arrow_up_left"]::after {
-							width: auto;
-							height: auto;
-							font-size: inherit;
-						}
-						.cta span.icon[data-icon="arrow_up_left"]::after {
-							content: "↖";
-						}
-						.cta:disabled {
-							pointer-events: none; /* no hover highlight for the placeholder */
-						}
-					}
 				}
 			}
 		}
