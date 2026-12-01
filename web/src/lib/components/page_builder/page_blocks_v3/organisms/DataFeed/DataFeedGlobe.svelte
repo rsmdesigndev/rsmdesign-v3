@@ -463,6 +463,7 @@
 
 	const EXPLORE_STOPS: ExploreStop[] = [
 		{ zoom: 2, cloudOpacity: 0.62 },
+		{ zoom: 7, cloudOpacity: 0.38 },
 		{ zoom: 8, cloudOpacity: 0 }
 	];
 	const EXPLORE_MIN_ZOOM = 2;
@@ -1056,7 +1057,7 @@
 	}
 
 	/* clouds */
-	const CLOUD_TEXTURE = "/img/fair_clouds_2k_fade.jpg";
+	const CLOUD_TEXTURE = "/img/fair_clouds_4k_fade.avif";
 	const CLOUD_PERIOD = 2000000;
 	const CLOUD_REPAINT_INTERVAL = 125; /* about one texel of movement */
 
