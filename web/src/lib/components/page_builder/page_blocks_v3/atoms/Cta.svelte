@@ -15,7 +15,6 @@
 
 <script lang="ts">
 	import { createEventDispatcher } from 'svelte';
-	import { goto } from "$app/navigation";
 	import type { BleedData } from "../organisms/CardColumn.svelte";
 
 	export let data: CtaData;
@@ -38,9 +37,7 @@
 	function handleClick() {
 		if (button) {
 			dispatch('click');
-		} else if (data.cta_link) {
-			goto(data.cta_link);
-		} else {
+		} else if (!data.cta_link) {
 			console.warn("CTA used without specified link or action");
 		}
 	}

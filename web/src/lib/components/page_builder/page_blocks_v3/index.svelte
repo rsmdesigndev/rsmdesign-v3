@@ -30,6 +30,11 @@
 		} | null;
 	} | null;
 
+	type Award = {
+		award_body_designation?: string | null;
+		award_external_link?: string | null;
+	}
+
 	type Person = {
 		team_id?: {
 			slug?: string | null;
@@ -72,7 +77,7 @@
 		project_photographer_count?: number | null;
 		project_other_collaborators?: Collaborator[] | null;
 		project_other_collaborators_count?: number | null;
-		project_awards?: any | null;
+		project_awards?: Award[] | null;
 	} | null;
 
 	type Topic = {

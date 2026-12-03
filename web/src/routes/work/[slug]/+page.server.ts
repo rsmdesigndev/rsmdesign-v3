@@ -882,6 +882,13 @@ export const _query = gql`
 			}
 			visibility
 		}
+		awards(
+			filter: { project: { slug: { _eq: $slug } }, visibility: { _nin: ["draft", "archived"] } }
+			sort: ["-year", "-awards_page_sort"]
+		) {
+			award_body_designation
+			award_external_link
+		}
 	}
 `;
 
@@ -896,6 +903,7 @@ export const load: PageServerLoad = async ({ params }) => {
 		project: {
 			...res.projects[0],
 			project_page_blocks_v3: await prefetchDataFeeds(res.projects[0]?.project_page_blocks_v3)
-		}
+		},
+		awards: res.awards
 	};
 };
