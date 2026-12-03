@@ -134,10 +134,9 @@
 			background: "var(--COLOR-BLACK)",
 			glowColor: "#80bfce",
 			sidebarTheme: "light",
-			markerColor: "white",
+			markerColor: "var(--COLOR-ORANGE-DARK)",
 			markerColorSecondary: "var(--COLOR-BLACK)",
-			markerBorder: "var(--COLOR-BLACK)",
-			markerBlend: "screen",
+			markerBorder: "var(--COLOR-ORANGE)",
 			markerBlur: false,
 			markerSizeStops: [
 				{ zoom: 2, size: 4 },
