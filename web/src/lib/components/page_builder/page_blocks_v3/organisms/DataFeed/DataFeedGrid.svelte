@@ -71,7 +71,7 @@
 <svelte:window bind:innerWidth />
 
 <template>
-	{#each gridLayout.cells as cell (cell.image?.key ?? items[cell.itemIndex]?.id ?? cell.itemIndex)}
+	{#each gridLayout.cells as cell (cell.image?.key ?? (data.feed_grid_style === "parallax" ? cell.itemIndex : items[cell.itemIndex]?.id ?? cell.itemIndex))}
 		{@const i = cell.itemIndex}
 		{@const item = items[i]}
 		{#if cell.image}
