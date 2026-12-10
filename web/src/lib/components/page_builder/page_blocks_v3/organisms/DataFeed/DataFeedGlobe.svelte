@@ -111,7 +111,7 @@
 	let scrollWrapper: HTMLElement;
 
 	/* map themes */
-	type ThemeColor = "var(--COLOR-BLACK)" | "var(--COLOR-BG-LIGHT)" | "var(--COLOR-MID-GRAY)" | "var(--COLOR-DIM-GRAY)" | "var(--COLOR-ORANGE)" | "var(--COLOR-ORANGE-HOVER)" | "white";
+	type ThemeColor = "var(--COLOR-BLACK)" | "var(--COLOR-BG-LIGHT)" | "var(--COLOR-MID-GRAY)" | "var(--COLOR-DIM-GRAY)" | "var(--COLOR-ORANGE)" | "var(--COLOR-ORANGE-DARK)" | "var(--COLOR-ORANGE-HOVER)" | "white";
 
 	type MapTheme = {
 		name: string;
@@ -535,6 +535,7 @@
 		const zoom = globe.getZoom();
 		const cloudOpacity = getCloudOpacity();
 		const focusInSidebar = sidebar.contains(document.activeElement);
+		const focusOnAttribution = globeContainer.querySelector(".maplibregl-ctrl-attrib")?.contains(document.activeElement);
 
 		globeActive = false;
 		sidebarShown = false;
@@ -543,8 +544,8 @@
 		unlockPage();
 		startModeSwitch(0, window.scrollY, zoom, cloudOpacity);
 
-		/* the sidebar fades out of reach, and the Explore button comes back */
-		if (focusInSidebar) {
+		/* the sidebar and the attribution fade out of reach, and the Explore button comes back */
+		if (focusInSidebar || focusOnAttribution) {
 			await tick();
 			exploreWrapper.querySelector("button")?.focus({ preventScroll: true });
 		}
@@ -1878,6 +1879,15 @@
 			}
 			.maplibregl-ctrl-bottom-left .maplibregl-ctrl-attrib {
 				margin: 0 0 calc(var(--GRID-CELL) / 2) calc(var(--GRID-CELL) / 2);
+				opacity: 0;
+				visibility: hidden;
+				transition: opacity 0.4s ease, visibility 0s linear 0.4s;
+
+				.globe-scroll-wrapper.active & {
+					opacity: 1;
+					visibility: visible;
+					transition: opacity 0.4s ease, visibility 0s;
+				}
 
 				&:not(.maplibregl-compact-show) {
 					background-color: transparent; /* opened, the text keeps maplibre's white */
