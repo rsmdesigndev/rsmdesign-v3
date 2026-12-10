@@ -1455,7 +1455,7 @@
 		justify-self: start;
 		align-self: start;
 		position: sticky; /* below the header while the map runs up past the view */
-		top: calc(var(--GRID-CELL) * 1.75);
+		top: var(--SPACE-XL);
 		z-index: 4; /* over the map's 3 */
 		margin-top: calc(var(--GRID-CELL) * 1.75); /* the sidebar's own */
 		--color-primary: var(--COLOR-BLACK);
