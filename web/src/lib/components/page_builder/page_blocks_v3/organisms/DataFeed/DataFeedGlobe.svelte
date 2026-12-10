@@ -111,7 +111,7 @@
 	let scrollWrapper: HTMLElement;
 
 	/* map themes */
-	type ThemeColor = "var(--COLOR-BLACK)" | "var(--COLOR-BG-LIGHT)" | "var(--COLOR-MID-GRAY)" | "var(--COLOR-DIM-GRAY)" | "var(--COLOR-ORANGE)" | "var(--COLOR-ORANGE-DARK)" | "var(--COLOR-ORANGE-HOVER)" | "white";
+	type ThemeColor = "var(--COLOR-BLACK)" | "var(--COLOR-BG-LIGHT)" | "var(--COLOR-MID-GRAY)" | "var(--COLOR-DIM-GRAY)" | "var(--COLOR-ORANGE)" | "var(--COLOR-ORANGE-HOVER)" | "white";
 
 	type MapTheme = {
 		name: string;
@@ -923,7 +923,7 @@
 	let sidebar: HTMLElement;
 	let sidebarMenu: HTMLDivElement;
 
-	/* the pressed button often leaves with the old view, so focus falls back to the first menu button; not Close, where Enter would end mode 2 */
+	/* a control pressed in a panel leaves with it, so focus falls back to the first menu button; not Close, where Enter would end mode 2 */
 	async function keepMenuFocus(): Promise<void> {
 		const pressed = document.activeElement;
 
@@ -931,7 +931,7 @@
 
 		const active = document.activeElement;
 
-		if (active === null || active === document.body || (active === pressed && sidebar?.contains(pressed))) {
+		if (active === null || active === document.body || (active === pressed && sidebarBody?.contains(pressed))) {
 			[...(sidebarMenu?.querySelectorAll("button") ?? [])].find((button) => button !== closeButton)?.focus();
 		}
 	}
@@ -945,6 +945,14 @@
 	function showResults(): void {
 		sidebarView = "results";
 		keepMenuFocus();
+	}
+
+	function toggleSidebarView(view: SidebarView): void {
+		if (sidebarView === view) {
+			showResults();
+		} else {
+			showSidebarView(view);
+		}
 	}
 
 	const filterCta = {
@@ -1235,24 +1243,14 @@
 						bind:this={closeButton}
 						on:click={leaveExplore}
 					>Close</button>
-					{#if sidebarView !== "results"}
-						<button
-							type="button"
-							on:click={showResults}
-						>← Back</button>
-					{/if}
-					{#if sidebarView !== "filter"}
-						<button
-							type="button"
-							on:click={() => showSidebarView("filter")}
-						>Filter</button>
-					{/if}
-					{#if sidebarView !== "search"}
-						<button
-							type="button"
-							on:click={() => showSidebarView("search")}
-						>Search</button>
-					{/if}
+					<button
+						type="button"
+						on:click={() => toggleSidebarView("filter")}
+					>{sidebarView === "filter" ? "← Back" : "Filter"}</button>
+					<button
+						type="button"
+						on:click={() => toggleSidebarView("search")}
+					>{sidebarView === "search" ? "← Back" : "Search"}</button>
 				</div>
 				<div class="globe-sidebar-body" bind:this={sidebarBody} on:scroll={onSidebarScroll}>
 					{#if sidebarView !== "results"}
