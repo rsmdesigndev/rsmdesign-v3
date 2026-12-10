@@ -57,6 +57,10 @@ export const feedItemsPerLoad = (feed: {
 		return -1;
 	}
 
+	if (feed.feed_view === "Ticker Tape") {
+		return feed.feed_table_items_per_load ?? 10;
+	}
+
 	if (feed.feed_view !== "Grid") {
 		return feed.feed_table_items_per_load ?? undefined;
 	}
