@@ -14,8 +14,9 @@
 <script lang="ts">
 	import { onMount } from "svelte";
 	import type { BleedData } from "../organisms/CardColumn.svelte";
-	import Details, { holdInPlace } from "../atoms/Details.svelte";
+	import Details from "../atoms/Details.svelte";
 	import { MOBILE_QUERY, LOW_TRIGGER_LINE, scrollToLowTriggerLine } from "../scripts/triggerLine";
+	import { holdInPlace } from "../scripts/holdInPlace";
 
 	export let data: AccordionData;
 	export let bleed: BleedData;
